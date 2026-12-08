@@ -18,14 +18,19 @@ const PORT = Number(process.env.PORT) || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'aarvi-production-e2ee-jwt-secret-2026';
 
 // VAPID Web Push Keys Configuration
-const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || 'BI_i_mvWL_HWGZ4dk-hodyqyi7bi5hR4hVIaHQDb3ZbEyE2oE2PVeAYy61D1F23EpOwGi-mzJk8sBbptgdB3dJQ';
-const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || 'olBy0P3ldKvbfSnJFZPz9EbXmVBxIWZ-fLFQO1o4_u4';
+const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || '';
+const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:admin@aarvi.app';
+const VAPID_CONFIGURED = Boolean(VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY && VAPID_SUBJECT);
 
-try {
-  webPush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
-} catch (err) {
-  console.warn('[Web Push] VAPID initialization warning:', err);
+if (VAPID_CONFIGURED) {
+  try {
+    webPush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+  } catch (err) {
+    console.warn('[Web Push] VAPID initialization warning:', err);
+  }
+} else {
+  console.warn('[Web Push] VAPID keys are not configured; push delivery is disabled.');
 }
 
 app.use(express.json({ limit: '10mb' }));
@@ -148,6 +153,7 @@ export interface PushSubscriptionRecord {
 const pushSubscriptionsDb: Record<string, PushSubscriptionRecord[]> = {}; // userId -> array of subscriptions
 
 async function sendWebPushToChatRecipients(chatId: string, senderId: string, message: ServerMessage) {
+  if (!VAPID_CONFIGURED) return;
   const chat = chatsDb[chatId];
   if (!chat) return;
 
@@ -518,6 +524,7 @@ app.get('/api/users/search', authenticateJWT, (req: any, res) => {
 
 // 5.1 Push Notification VAPID Public Key Endpoint
 app.get('/api/push/vapid-key', (req, res) => {
+  if (!VAPID_CONFIGURED) return res.status(503).json({ error: 'Push notifications are not configured' });
   res.json({ publicKey: VAPID_PUBLIC_KEY });
 });
 
