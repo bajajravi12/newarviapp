@@ -17,9 +17,6 @@ export interface Env {
   };
 }
 
-const DEFAULT_VAPID_PUBLIC_KEY = 'BI_i_mvWL_HWGZ4dk-hodyqyi7bi5hR4hVIaHQDb3ZbEyE2oE2PVeAYy61D1F23EpOwGi-mzJk8sBbptgdB3dJQ';
-const DEFAULT_VAPID_PRIVATE_KEY = 'olBy0P3ldKvbfSnJFZPz9EbXmVBxIWZ-fLFQO1o4_u4';
-const DEFAULT_VAPID_SUBJECT = 'mailto:admin@aarvi.app';
 
 // D1 indexes keep incremental sync from scanning the entire messages table
 // once per chat on every poll. This cache is per Worker isolate; IF NOT EXISTS
@@ -427,9 +424,13 @@ async function sendWorkerWebPushToRecipients(env: Env, chatId: string, senderId:
   const senderUser = env.DB ? await getFullUser(env.DB, senderId) : usersDb[senderId];
   const senderName = senderUser ? senderUser.name : message.senderName || 'AARVI User';
 
-  const vapidPublic = env.VAPID_PUBLIC_KEY || DEFAULT_VAPID_PUBLIC_KEY;
-  const vapidPrivate = env.VAPID_PRIVATE_KEY || DEFAULT_VAPID_PRIVATE_KEY;
-  const vapidSubject = env.VAPID_SUBJECT || DEFAULT_VAPID_SUBJECT;
+  const vapidPublic = env.VAPID_PUBLIC_KEY;
+  const vapidPrivate = env.VAPID_PRIVATE_KEY;
+  const vapidSubject = env.VAPID_SUBJECT;
+  if (!vapidPublic || !vapidPrivate || !vapidSubject) {
+    console.warn('[Web Push] Skipping notification: VAPID secrets are not configured.');
+    return;
+  }
 
   const payload = JSON.stringify({
     title: `AARVI: ${senderName}`,
@@ -1257,8 +1258,8 @@ export default {
 
       // 5.1 Push Notification VAPID Public Key Endpoint
       if (pathname === '/api/push/vapid-key' && request.method === 'GET') {
-        const publicKey = env.VAPID_PUBLIC_KEY || DEFAULT_VAPID_PUBLIC_KEY;
-        return jsonResponse({ publicKey });
+        if (!env.VAPID_PUBLIC_KEY) return jsonResponse({ error: 'Push notifications are not configured' }, 503);
+        return jsonResponse({ publicKey: env.VAPID_PUBLIC_KEY });
       }
 
       // 5.2 Push Notification Subscribe Endpoint
@@ -1312,7 +1313,7 @@ export default {
             env.VAPID_SUBJECT
           ),
           vapidPublicKeyAvailable: Boolean(
-            env.VAPID_PUBLIC_KEY || DEFAULT_VAPID_PUBLIC_KEY
+            Boolean(env.VAPID_PUBLIC_KEY)
           ),
         });
       }
@@ -1334,9 +1335,12 @@ export default {
           }, 400);
         }
 
-        const vapidPublic = env.VAPID_PUBLIC_KEY || DEFAULT_VAPID_PUBLIC_KEY;
-        const vapidPrivate = env.VAPID_PRIVATE_KEY || DEFAULT_VAPID_PRIVATE_KEY;
-        const vapidSubject = env.VAPID_SUBJECT || DEFAULT_VAPID_SUBJECT;
+        const vapidPublic = env.VAPID_PUBLIC_KEY;
+        const vapidPrivate = env.VAPID_PRIVATE_KEY;
+        const vapidSubject = env.VAPID_SUBJECT;
+        if (!vapidPublic || !vapidPrivate || !vapidSubject) {
+          return jsonResponse({ success: false, sent: 0, failed: 0, error: 'VAPID secrets are not configured' }, 503);
+        }
         const payload = JSON.stringify({
           title: 'AARVI Push Test',
           body: 'Background push delivery test — AARVI is working.',
